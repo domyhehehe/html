@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON BREAKOUT</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: radial-gradient(
+        ellipse at center,
+        #17213d,
+        #050810 75%
+    );
+    color: white;
+    font-family: Arial, sans-serif;
+    overscroll-behavior: none;
+}
+
+.game {
+    width: min(94vw, 800px);
+    text-align: center;
+}
+
+h1 {
+    margin: 0 0 20px;
+    font-size: clamp(24px, 5vw, 40px);
+    letter-spacing: 6px;
+    color: #00eaff;
+    text-shadow: 0 0 20px #00eaff;
+}
+
+.status {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 16px;
+    margin-bottom: 10px;
+    background: #10182a;
+    border: 1px solid #263952;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.status span {
+    color: #00eaff;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #080d19;
+    border: 2px solid #00eaff;
+    border-radius: 8px;
+    box-shadow: 0 0 25px #00eaff33;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+button {
+    padding: 12px 24px;
+    border: 1px solid #00eaff;
+    border-radius: 6px;
+    background: #10182a;
+    color: #00eaff;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #00eaff;
+    color: #080d19;
+}
+
+.help {
+    font-size: 12px;
+    color: #8794ad;
+    line-height: 1.8;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+    <h1>NEON BREAKOUT</h1>
+
+    <div class="status">
+        <div>SCORE <span id="score">0</span></div>
+        <div>LEVEL <span id="level">1</span></div>
+        <div>LIFE <span id="life">3</span></div>
+    </div>
+
+    <canvas id="canvas" width="800" height="520"></canvas>
+
+    <div class="controls">
+        <button id="start">START / PAUSE</button>
+        <button id="reset">RESET</button>
+    </div>
+
+    <p class="help">
+        PC：← → キー / マウス / SPACE<br>
+        スマホ：スライド / タップ
+    </p>
+
+</div>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+
+const scoreEl = document.getElementById("score");
+const levelEl = document.getElementById("level");
+const lifeEl = document.getElementById("life");
+
+const colors = [
+    "#ff397b",
+    "#ff7548",
+    "#ffd166",
+    "#49f5a5",
+    "#00d9ff",
+    "#9d70ff"
+];
+
+let score = 0;
+let level = 1;
+let life = 3;
+let state = "ready";
+
+let bricks = [];
+let particles = [];
+
+const keys = {};
+
+const paddle = {
+    x: W / 2 - 60,
+    y: H - 35,
+    w: 120,
+    h: 14,
+    speed: 10
+};
+
+const ball = {
+    x: W / 2,
+    y: H - 55,
+    r: 8,
+    vx: 0,
+    vy: 0
+};
+
+function updateStatus() {
+    scoreEl.textContent = score;
+    levelEl.textContent = level;
+    lifeEl.textContent = life;
+}
+
+function createBricks() {
+    bricks = [];
+
+    const cols = 10;
+    const rows = Math.min(4 + level, 8);
+    const gap = 8;
+    const margin = 24;
+
+    const bw =
+        (W - margin * 2 - gap * (cols - 1)) / cols;
+
+    const bh = 22;
+
+    for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+            bricks.push({
+                x: margin + col * (bw + gap),
+                y: 40 + row * (bh + gap),
+                w: bw,
+                h: bh,
+                color: colors[row % colors.length],
+                active: true
+            });
+        }
+    }
+}
+
+function resetBall() {
+    paddle.x = (W - paddle.w) / 2;
+
+    ball.x = paddle.x + paddle.w / 2;
+    ball.y = paddle.y - ball.r - 2;
+
+    ball.vx = 0;
+    ball.vy = 0;
+
+    state = "ready";
+}
+
+function resetGame() {
+    score = 0;
+    level = 1;
+    life = 3;
+
+    paddle.w = 120;
+    particles = [];
+
+    createBricks();
+    resetBall();
+    updateStatus();
+}
+
+function launchBall() {
+    const speed = Math.min(5 + level * 0.7, 12);
+
+    const angle =
+        (Math.random() - 0.5) * Math.PI / 3;
+
+    ball.vx = Math.sin(angle) * speed;
+    ball.vy = -Math.cos(angle) * speed;
+
+    state = "playing";
+}
+
+function toggleGame() {
+    if (state === "gameover") {
+        resetGame();
+        launchBall();
+    } else if (state === "ready") {
+        launchBall();
+    } else if (state === "playing") {
+        state = "paused";
+    } else if (state === "paused") {
+        state = "playing";
+    }
+}
+
+function movePaddle(x) {
+    paddle.x = Math.max(
+        0,
+        Math.min(W - paddle.w, x - paddle.w / 2)
+    );
+}
+
+function pointerMove(e) {
+    const rect = canvas.getBoundingClientRect();
+
+    const x =
+        (e.clientX - rect.left) * W / rect.width;
+
+    movePaddle(x);
+}
+
+canvas.addEventListener("pointermove", pointerMove);
+
+canvas.addEventListener("pointerdown", e => {
+    pointerMove(e);
+
+    if (state !== "playing") {
+        toggleGame();
+    }
+
+    canvas.setPointerCapture(e.pointerId);
+});
+
+window.addEventListener("keydown", e => {
+    if (
+        ["ArrowLeft", "ArrowRight", "Space"].includes(e.code)
+    ) {
+        e.preventDefault();
+    }
+
+    keys[e.code] = true;
+
+    if (e.code === "Space" && !e.repeat) {
+        toggleGame();
+    }
+});
+
+window.addEventListener("keyup", e => {
+    keys[e.code] = false;
+});
+
+window.addEventListener("blur", () => {
+    for (const key in keys) {
+        keys[key] = false;
+    }
+
+    if (state === "playing") {
+        state = "paused";
+    }
+});
+
+document.getElementById("start").onclick = toggleGame;
+document.getElementById("reset").onclick = resetGame;
+
+function explode(x, y, color) {
+    for (let i = 0; i < 16; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 5 + 1;
+
+        particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: Math.random() * 4 + 2,
+            life: 1,
+            color
+        });
+    }
+}
+
+function updateParticles() {
+    for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.05;
+        p.life -= 0.025;
+    }
+
+    particles = particles.filter(p => p.life > 0);
+}
+
+function circleRectCollision(b, rect) {
+    const x = Math.max(
+        rect.x,
+        Math.min(b.x, rect.x + rect.w)
+    );
+
+    const y = Math.max(
+        rect.y,
+        Math.min(b.y, rect.y + rect.h)
+    );
+
+    const dx = b.x - x;
+    const dy = b.y - y;
+
+    return dx * dx + dy * dy <= b.r * b.r;
+}
+
+function update() {
+    if (state === "paused" || state === "gameover") {
+        return;
+    }
+
+    if (keys.ArrowLeft || keys.KeyA) {
+        paddle.x -= paddle.speed;
+    }
+
+    if (keys.ArrowRight || keys.KeyD) {
+        paddle.x += paddle.speed;
+    }
+
+    paddle.x = Math.max(
+        0,
+        Math.min(W - paddle.w, paddle.x)
+    );
+
+    updateParticles();
+
+    if (state === "ready") {
+        ball.x = paddle.x + paddle.w / 2;
+        ball.y = paddle.y - ball.r - 2;
+        return;
+    }
+
+    // 高速時のすり抜けを抑えるため、
+    // 1フレームを複数ステップに分割する
+    const steps = 4;
+
+    for (let step = 0; step < steps; step++) {
+        const oldX = ball.x;
+        const oldY = ball.y;
+
+        ball.x += ball.vx / steps;
+        ball.y += ball.vy / steps;
+
+        // 左右の壁
+        if (ball.x - ball.r < 0) {
+            ball.x = ball.r;
+            ball.vx = Math.abs(ball.vx);
+        }
+
+        if (ball.x + ball.r > W) {
+            ball.x = W - ball.r;
+            ball.vx = -Math.abs(ball.vx);
+        }
+
+        // 上の壁
+        if (ball.y - ball.r < 0) {
+            ball.y = ball.r;
+            ball.vy = Math.abs(ball.vy);
+        }
+
+        // パドルとの衝突
+        if (
+            ball.vy > 0 &&
+            oldY <= paddle.y &&
+            circleRectCollision(ball, paddle)
+        ) {
+            const hit =
+                (ball.x - paddle.x - paddle.w / 2)
+                / (paddle.w / 2);
+
+            const angle =
+                Math.max(-1, Math.min(1, hit))
+                * Math.PI / 3;
+
+            const speed = Math.min(
+                Math.hypot(ball.vx, ball.vy) * 1.025,
+                14
+            );
+
+            ball.vx = Math.sin(angle) * speed;
+            ball.vy = -Math.cos(angle) * speed;
+
+            ball.y = paddle.y - ball.r - 1;
+        }
+
+        // ブロックとの衝突
+        for (const brick of bricks) {
+            if (!brick.active) continue;
+
+            if (circleRectCollision(ball, brick)) {
+                brick.active = false;
+
+                score += 100 * level;
+
+                explode(
+                    brick.x + brick.w / 2,
+                    brick.y + brick.h / 2,
+                    brick.color
+                );
+
+                // 衝突した面に応じて反射方向を変更
+                if (
+                    oldY + ball.r <= brick.y ||
+                    oldY - ball.r >= brick.y + brick.h
+                ) {
+                    ball.vy *= -1;
+                } else if (
+                    oldX + ball.r <= brick.x ||
+                    oldX - ball.r >= brick.x + brick.w
+                ) {
+                    ball.vx *= -1;
+                } else {
+                    ball.vy *= -1;
+                }
+
+                ball.x = oldX;
+                ball.y = oldY;
+
+                updateStatus();
+                break;
+            }
+        }
+
+        // ボール落下
+        if (ball.y - ball.r > H) {
+            life--;
+            updateStatus();
+
+            if (life <= 0) {
+                state = "gameover";
+            } else {
+                resetBall();
+            }
+
+            return;
+        }
+
+        // 全ブロック破壊
+        if (bricks.every(b => !b.active)) {
+            score += 1000 * level;
+            level++;
+
+            paddle.w = Math.max(
+                65,
+                120 - (level - 1) * 6
+            );
+
+            createBricks();
+            resetBall();
+            updateStatus();
+
+            return;
+        }
+    }
+}
+
+function drawBackground() {
+    ctx.fillStyle = "#080d19";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "#ffffff08";
+    ctx.lineWidth = 1;
+
+    for (let x = 0; x < W; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+    }
+
+    for (let y = 0; y < H; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+    }
+}
+
+function drawBricks() {
+    for (const b of bricks) {
+        if (!b.active) continue;
+
+        ctx.shadowColor = b.color;
+        ctx.shadowBlur = 10;
+
+        ctx.fillStyle = b.color;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = "#ffffff55";
+        ctx.fillRect(b.x, b.y, b.w, 3);
+
+        ctx.fillStyle = "#00000033";
+        ctx.fillRect(
+            b.x,
+            b.y + b.h - 4,
+            b.w,
+            4
+        );
+    }
+}
+
+function drawPaddle() {
+    const gradient = ctx.createLinearGradient(
+        paddle.x,
+        paddle.y,
+        paddle.x + paddle.w,
+        paddle.y
+    );
+
+    gradient.addColorStop(0, "#0077ff");
+    gradient.addColorStop(0.5, "#aaffff");
+    gradient.addColorStop(1, "#0077ff");
+
+    ctx.shadowColor = "#00eaff";
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = gradient;
+
+    ctx.beginPath();
+    ctx.roundRect(
+        paddle.x,
+        paddle.y,
+        paddle.w,
+        paddle.h,
+        7
+    );
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+}
+
+function drawBall() {
+    ctx.shadowColor = "#ffffff";
+    ctx.shadowBlur = 18;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+
+    ctx.arc(
+        ball.x,
+        ball.y,
+        ball.r,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+    ctx.shadowBlur = 0;
+}
+
+function drawParticles() {
+    for (const p of particles) {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+
+        ctx.fillRect(
+            p.x,
+            p.y,
+            p.size,
+            p.size
+        );
+    }
+
+    ctx.globalAlpha = 1;
+}
+
+function drawMessage(title, subtitle) {
+    ctx.fillStyle = "#050810dd";
+    ctx.fillRect(0, H / 2 - 75, W, 150);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.shadowColor = "#00eaff";
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = "#00eaff";
+    ctx.font = "bold 38px Arial";
+
+    ctx.fillText(title, W / 2, H / 2 - 20);
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "18px Arial";
+
+    ctx.fillText(subtitle, W / 2, H / 2 + 30);
+}
+
+function draw() {
+    drawBackground();
+    drawBricks();
+    drawParticles();
+    drawPaddle();
+    drawBall();
+
+    if (state === "ready") {
+        drawMessage(
+            "LEVEL " + level,
+            "PRESS SPACE OR TAP TO START"
+        );
+    }
+
+    if (state === "paused") {
+        drawMessage(
+            "PAUSE",
+            "PRESS SPACE OR TAP TO RESUME"
+        );
+    }
+
+    if (state === "gameover") {
+        drawMessage(
+            "GAME OVER",
+            "SCORE: " + score + " / TAP TO RETRY"
+        );
+    }
+}
+
+// リフレッシュレートによる速度差を抑える
+const frameTime = 1000 / 60;
+
+let lastTime = performance.now();
+let accumulator = 0;
+
+function gameLoop(now) {
+    const delta = Math.min(now - lastTime, 100);
+
+    lastTime = now;
+    accumulator += delta;
+
+    while (accumulator >= frameTime) {
+        update();
+        accumulator -= frameTime;
+    }
+
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+resetGame();
+requestAnimationFrame(gameLoop);
+
+</script>
+</body>
+</html>
